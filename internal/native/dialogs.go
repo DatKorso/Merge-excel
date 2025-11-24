@@ -1,85 +1,106 @@
 package native
 
 import (
-	"path/filepath"
-
-	"github.com/sqweek/dialog"
+	"github.com/ncruces/zenity"
 )
 
-// FileOpenDialog показывает нативный диалог открытия файла
-// Возвращает путь к выбранному файлу или ошибку
-// Если пользователь отменил выбор, возвращается dialog.Cancelled
+// FileOpenDialog показывает нативный диалог открытия файла.
+// Возвращает путь к выбранному файлу или ошибку.
+// Если пользователь отменил выбор, возвращается ошибка, распознаваемая IsCancelled.
 func FileOpenDialog(title string, filter string, ext string) (string, error) {
-	dlg := dialog.File().Title(title)
-	
-	if filter != "" && ext != "" {
-		dlg = dlg.Filter(filter, ext)
+	opts := []zenity.Option{}
+	if title != "" {
+		opts = append(opts, zenity.Title(title))
 	}
-	
-	filename, err := dlg.Load()
+	if filter != "" && ext != "" {
+		opts = append(opts, zenity.FileFilter{
+			Name:     filter,
+			Patterns: []string{"*." + ext},
+		})
+	}
+
+	filename, err := zenity.SelectFile(opts...)
 	if err != nil {
 		return "", err
 	}
-	
+
 	return filename, nil
 }
 
-// FileSaveDialog показывает нативный диалог сохранения файла
-// Возвращает путь для сохранения или ошибку
-// Если пользователь отменил выбор, возвращается dialog.Cancelled
+// FilesOpenDialog показывает нативный диалог открытия нескольких файлов.
+// Возвращает список путей к выбранным файлам или ошибку.
+// Если пользователь отменил выбор, возвращается ошибка, распознаваемая IsCancelled.
+func FilesOpenDialog(title string, filter string, ext string) ([]string, error) {
+	// Пытаемся использовать zenity с поддержкой мультивыбора, если он доступен
+	if zenity.IsAvailable() {
+		opts := []zenity.Option{}
+		if title != "" {
+			opts = append(opts, zenity.Title(title))
+		}
+		if filter != "" && ext != "" {
+			opts = append(opts, zenity.FileFilter{
+				Name:     filter,
+				Patterns: []string{"*." + ext},
+			})
+		}
+
+		filenames, err := zenity.SelectFileMultiple(opts...)
+		if err == nil {
+			return filenames, nil
+		}
+		// Если мультивыбор не поддерживается, пробуем одиночный выбор
+		if err != zenity.ErrUnsupported {
+			return nil, err
+		}
+
+		// Падаем обратно на одиночный диалог через SelectFile
+		filename, err := zenity.SelectFile(opts...)
+		if err != nil {
+			return nil, err
+		}
+		if filename == "" {
+			return nil, nil
+		}
+		return []string{filename}, nil
+	}
+
+	// Если zenity недоступен, возвращаем ErrUnsupported
+	return nil, zenity.ErrUnsupported
+}
+
+// FileSaveDialog показывает нативный диалог сохранения файла.
+// Возвращает путь для сохранения или ошибку.
+// Если пользователь отменил выбор, возвращается ошибка, распознаваемая IsCancelled.
 func FileSaveDialog(title string, defaultName string, filter string, ext string) (string, error) {
-	dlg := dialog.File().Title(title)
-	
+	opts := []zenity.Option{}
+	if title != "" {
+		opts = append(opts, zenity.Title(title))
+	}
 	if filter != "" && ext != "" {
-		dlg = dlg.Filter(filter, ext)
+		opts = append(opts, zenity.FileFilter{
+			Name:     filter,
+			Patterns: []string{"*." + ext},
+		})
 	}
-	
-	// Устанавливаем имя файла по умолчанию, если указано
 	if defaultName != "" {
-		// Для dialog.Save() нужно установить начальный путь
-		// Получаем домашнюю директорию и добавляем имя файла
-		homeDir, err := dialog.Directory().Title("").Browse()
-		if err == dialog.Cancelled {
-			return "", dialog.Cancelled
-		}
-		if err == nil && homeDir != "" {
-			defaultPath := filepath.Join(homeDir, defaultName)
-			// Сохраняем с предложенным путём
-			filename, err := dialog.File().
-				Title(title).
-				Filter(filter, ext).
-				SetStartFile(defaultPath).
-				Save()
-			return filename, err
-		}
+		opts = append(opts, zenity.Filename(defaultName))
 	}
-	
-	filename, err := dlg.Save()
+
+	filename, err := zenity.SelectFileSave(opts...)
 	if err != nil {
 		return "", err
 	}
-	
+
 	return filename, nil
 }
 
 // FileSaveDialogSimple упрощенная версия диалога сохранения
-// без предварительного выбора директории
+// без предварительного выбора директории.
 func FileSaveDialogSimple(title string, filter string, ext string) (string, error) {
-	dlg := dialog.File().Title(title)
-	
-	if filter != "" && ext != "" {
-		dlg = dlg.Filter(filter, ext)
-	}
-	
-	filename, err := dlg.Save()
-	if err != nil {
-		return "", err
-	}
-	
-	return filename, nil
+	return FileSaveDialog(title, "", filter, ext)
 }
 
-// IsCancelled проверяет, является ли ошибка отменой диалога пользователем
+// IsCancelled проверяет, является ли ошибка отменой диалога пользователем.
 func IsCancelled(err error) bool {
-	return err == dialog.Cancelled
+	return err == zenity.ErrCanceled
 }

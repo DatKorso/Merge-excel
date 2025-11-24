@@ -3,6 +3,7 @@ package gui
 import (
 	"fmt"
 	"log/slog"
+	"path/filepath"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -283,4 +284,34 @@ func (a *App) GetSettings() *config.AppSettings {
 // GetWindow возвращает главное окно приложения
 func (a *App) GetWindow() fyne.Window {
 	return a.window
+}
+
+// IsFileInMergeList проверяет, добавлен ли файл в список файлов для объединения (вкладка 2)
+func (a *App) IsFileInMergeList(path string) bool {
+	if a.fileListTab == nil || path == "" {
+		return false
+	}
+
+	target := normalizePath(path)
+	for _, f := range a.fileListTab.GetFiles() {
+		if normalizePath(f) == target {
+			return true
+		}
+	}
+
+	return false
+}
+
+// normalizePath приводит путь к каноническому виду для корректного сравнения
+func normalizePath(p string) string {
+	if p == "" {
+		return ""
+	}
+
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return filepath.Clean(p)
+	}
+
+	return filepath.Clean(abs)
 }
