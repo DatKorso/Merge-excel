@@ -7,7 +7,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
-	
+
 	"github.com/DatKorso/Merge-excel/internal/native"
 )
 
@@ -16,10 +16,10 @@ type FileListTab struct {
 	app *App
 
 	// UI элементы
-	fileList      *widget.List
-	addBtn        *widget.Button
-	removeBtn     *widget.Button
-	clearBtn      *widget.Button
+	fileList       *widget.List
+	addBtn         *widget.Button
+	removeBtn      *widget.Button
+	clearBtn       *widget.Button
 	fileCountLabel *widget.Label
 
 	// Данные
@@ -126,33 +126,38 @@ func (t *FileListTab) Build() fyne.CanvasObject {
 // onAddFiles обработчик добавления файлов через диалог
 func (t *FileListTab) onAddFiles() {
 	// Открываем нативный диалог выбора файла
-	filename, err := native.FileOpenDialog(
-		"Добавить Excel файл",
+	filenames, err := native.FilesOpenDialog(
+		"Добавить Excel файлы",
 		"Excel файлы",
 		"xlsx",
 	)
-	
+
 	// Проверяем отмену пользователем
 	if native.IsCancelled(err) {
 		return
 	}
-	
+
 	if err != nil {
 		t.app.ShowError(err)
 		return
 	}
 
-	t.addFile(filename)
+	for _, filename := range filenames {
+		if filename == "" {
+			continue
+		}
+		t.addFile(filename)
+	}
 }
 
 // OnFilesDropped обработчик Drag & Drop (публичный метод для вызова из App)
 func (t *FileListTab) OnFilesDropped(uris []fyne.URI) {
 	fmt.Printf("onFilesDropped called with %d URIs\n", len(uris))
-	
+
 	for _, uri := range uris {
 		path := uri.Path()
 		fmt.Printf("Processing URI: %s (ext: %s)\n", path, filepath.Ext(path))
-		
+
 		if filepath.Ext(path) == ".xlsx" {
 			t.addFile(path)
 		} else {
@@ -160,7 +165,6 @@ func (t *FileListTab) OnFilesDropped(uris []fyne.URI) {
 		}
 	}
 }
-
 
 // addFile добавляет файл в список
 func (t *FileListTab) addFile(path string) {
@@ -287,6 +291,3 @@ func (z *DropZone) Dragged(ev *fyne.DragEvent) {
 func (z *DropZone) DragEnd() {
 	fmt.Println("DropZone: DragEnd")
 }
-
-
-

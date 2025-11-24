@@ -10,17 +10,21 @@ import (
 
 // Writer предоставляет методы для записи Excel файлов
 type Writer struct {
-	file *excelize.File
+	file               *excelize.File
+	defaultSheetReused bool // флаг, что дефолтный лист Sheet1 уже был переиспользован
 }
 
 // NewWriter создает новый Writer
 func NewWriter() *Writer {
 	return &Writer{
-		file: excelize.NewFile(),
+		file:               excelize.NewFile(),
+		defaultSheetReused: false,
 	}
 }
 
 // NewWriterFromFile создает Writer на основе существующего файла
+// Для уже существующих файлов мы НЕ должны переименовывать дефолтный лист,
+// поэтому считаем, что он уже "переиспользован".
 func NewWriterFromFile(path string) (*Writer, error) {
 	f, err := excelize.OpenFile(path)
 	if err != nil {
@@ -28,7 +32,8 @@ func NewWriterFromFile(path string) (*Writer, error) {
 	}
 
 	return &Writer{
-		file: f,
+		file:               f,
+		defaultSheetReused: true,
 	}, nil
 }
 
@@ -42,10 +47,11 @@ func (w *Writer) Close() error {
 
 // CreateSheet создает новый лист с указанным именем
 func (w *Writer) CreateSheet(sheetName string) error {
-	// Если это первый создаваемый лист и существует только Sheet1 по умолчанию,
-	// переименовываем Sheet1 вместо создания нового листа
+	// Если это новый файл и существует только дефолтный Sheet1, переименовываем его
+	// один раз вместо создания нового пустого листа. Так мы избегаем появления
+	// лишнего пустого листа в результирующей книге.
 	sheets := w.file.GetSheetList()
-	if len(sheets) == 1 && sheets[0] == "Sheet1" {
+	if !w.defaultSheetReused && len(sheets) == 1 && sheets[0] == "Sheet1" {
 		// Переименовываем Sheet1 в нужное имя
 		if err := w.file.SetSheetName("Sheet1", sheetName); err != nil {
 			return fmt.Errorf("failed to rename default sheet to '%s': %w", sheetName, err)
@@ -53,6 +59,7 @@ func (w *Writer) CreateSheet(sheetName string) error {
 		// Устанавливаем его как активный
 		index, _ := w.file.GetSheetIndex(sheetName)
 		w.file.SetActiveSheet(index)
+		w.defaultSheetReused = true
 		return nil
 	}
 
@@ -62,7 +69,7 @@ func (w *Writer) CreateSheet(sheetName string) error {
 		return fmt.Errorf("failed to create sheet '%s': %w", sheetName, err)
 	}
 
-	// Устанавливаем активным первый созданный лист (если это первый не-Sheet1 лист)
+	// Устанавливаем активным первый созданный лист (если активный еще не установлен явно)
 	if w.file.GetActiveSheetIndex() == 0 {
 		w.file.SetActiveSheet(index)
 	}
@@ -72,6 +79,46 @@ func (w *Writer) CreateSheet(sheetName string) error {
 
 // DeleteSheet удаляет лист
 func (w *Writer) DeleteSheet(sheetName string) error {
+	// Получаем текущий список листов
+	sheets := w.file.GetSheetList()
+
+	// Проверяем, что такой лист действительно существует
+	exists := false
+	for _, name := range sheets {
+		if name == sheetName {
+			exists = true
+			break
+		}
+	}
+	if !exists {
+		// Поведение совместимо с excelize: ничего не делаем и не возвращаем ошибку
+		return nil
+	}
+
+	// Согласно документации excelize, DeleteSheet "не работает", когда в книге
+	// остается только один лист. Чтобы тесты и реальное поведение соответствовали
+	// ожиданиям (лист действительно удаляется), создаем временный лист, если
+	// удаляем последний существующий лист.
+	if len(sheets) == 1 {
+		// Подбираем уникальное имя для временного листа
+		existing := make(map[string]struct{}, len(sheets))
+		for _, s := range sheets {
+			existing[s] = struct{}{}
+		}
+
+		tempName := "Sheet1"
+		for i := 1; ; i++ {
+			if _, ok := existing[tempName]; !ok {
+				break
+			}
+			tempName = fmt.Sprintf("Sheet%d", i+1)
+		}
+
+		if _, err := w.file.NewSheet(tempName); err != nil {
+			return fmt.Errorf("failed to create temporary sheet before deleting '%s': %w", sheetName, err)
+		}
+	}
+
 	if err := w.file.DeleteSheet(sheetName); err != nil {
 		return fmt.Errorf("failed to delete sheet '%s': %w", sheetName, err)
 	}
