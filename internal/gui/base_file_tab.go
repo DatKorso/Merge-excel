@@ -188,11 +188,19 @@ func (t *BaseFileTab) Build() fyne.CanvasObject {
 	)
 	splitContainer.SetOffset(0.5) // 50/50
 
+	// Пояснение для пользователя о роли базового файла
+	instructionLabel := widget.NewLabel(
+		"На этой вкладке выберите базовый Excel-файл — он будет использоваться как основа для объединения. "+
+			"Структура этого файла (листы, столбцы и строка заголовков) будет применяться ко всем остальным файлам.",
+	)
+	instructionLabel.Wrapping = fyne.TextWrapWord
+
 	// Основной контейнер - используем Border для растягивания splitContainer
 	mainContainer := container.NewBorder(
 		// Top - верхние элементы
 		container.NewVBox(
 			widget.NewLabel("Шаг 1: Выберите базовый Excel файл"),
+			instructionLabel,
 			t.selectFileBtn,
 			t.filePathLabel,
 			widget.NewSeparator(),
@@ -235,6 +243,12 @@ func (t *BaseFileTab) onSelectFile() {
 	// Проверяем расширение файла
 	if filepath.Ext(filename) != ".xlsx" {
 		t.app.ShowError(apperrors.NewInvalidFormatError(filename))
+		return
+	}
+
+	// Проверяем, не добавлен ли этот файл уже в список файлов для объединения (вкладка 2)
+	if t.app.IsFileInMergeList(filename) {
+		t.app.ShowError(fmt.Errorf("Нельзя выбрать в качестве базового файл, который уже добавлен во вкладке '2. Файлы для объединения'"))
 		return
 	}
 

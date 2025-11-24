@@ -99,8 +99,8 @@ func (t *FileListTab) Build() fyne.CanvasObject {
 
 	// Инструкция
 	instructionLabel := widget.NewLabel(
-		"Добавьте файлы Excel для объединения.\n" +
-			"Файлы должны иметь ту же структуру, что и базовый файл.\n\n" +
+		"На этой вкладке выберите все остальные Excel-файлы для объединения, КРОМЕ базового файла, выбранного на вкладке '1. Базовый файл'.\n" +
+			"Все файлы должны иметь ту же структуру, что и базовый файл (одинаковые листы и столбцы).\n\n" +
 			"Вы можете:\n" +
 			"• Нажать 'Добавить файлы...'\n" +
 			"• Перетащить файлы в это окно (Drag & Drop)",
@@ -175,7 +175,8 @@ func (t *FileListTab) addFile(path string) {
 	}
 
 	// Проверяем, не является ли это базовым файлом
-	if path == t.app.GetBaseFile() {
+	basePath := normalizePath(t.app.GetBaseFile())
+	if basePath != "" && normalizePath(path) == basePath {
 		t.app.ShowError(fmt.Errorf("Нельзя добавить базовый файл в список для объединения"))
 		return
 	}
